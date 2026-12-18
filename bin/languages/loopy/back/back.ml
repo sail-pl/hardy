@@ -446,7 +446,7 @@ module
       ]
       |> List.map (PH.use ~import:false)
     in
-    let helper_m = (PH.ident "ProgramHelper", helper_uses @ p.processed_decls) 
+    let helper_m = (PH.ident "ProgramHelper", None, helper_uses @ p.processed_decls) 
     and pgrm_uses =
       [
         [ "int"; "Int" ];
@@ -457,7 +457,7 @@ module
       |> List.map (PH.use ~import:false)
     in
     let triples_m =
-      ( PH.ident "Program",
+      ( PH.ident "Program", None,
         pgrm_uses
         @ PH.use ~import:false [ "ProgramHelper" ]
           :: add_opt_to_list p.processed_setup p.processed_functions )

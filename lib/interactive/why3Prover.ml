@@ -47,7 +47,7 @@ module M(ProgramType : SIMP_TYPE)(TriplesType : SIMP_TYPE)
   
     Wstdlib.Mstr.fold
       (fun _mname m acc ->
-        List.rev_append (Task.split_theory m.Pmodule.mod_theory None None) acc)
+        List.rev_append (Task.split_theory (Pmodule.mod_theory m) None None) acc)
       status.modules []
     |> List.rev
 
