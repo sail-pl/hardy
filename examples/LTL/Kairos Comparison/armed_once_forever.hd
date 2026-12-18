@@ -30,8 +30,8 @@ setup:
   state := 0;
 
 loop:
-  invariant { z = x } 
-  invariant {0 <= state && state < 3}
+  ensures { z = x } 
+  ensures {0 <= state && state < 3}
 
   if state = 0 then
     if armed then

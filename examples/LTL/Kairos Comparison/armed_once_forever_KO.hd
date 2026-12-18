@@ -31,7 +31,7 @@ setup:
   state := 0;
 
 loop:
-  //invariant {}
+  //ensures {}
 
   if state = 0 then
     if armed then

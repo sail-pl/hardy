@@ -79,9 +79,9 @@ setup:
     upperbound := 10;
 
 loop:
-    invariant {lowerbound >= 0 && upperbound >= 0 && lowerbound <= upperbound}
-    invariant {state <> 0 && (state = 1 || state = 2)}
-    invariant {lowerbound <= (lowerbound + upperbound) / 2 && (lowerbound + upperbound) / 2 <= upperbound}
+    ensures {lowerbound >= 0 && upperbound >= 0 && lowerbound <= upperbound}
+    ensures {state <> 0 && (state = 1 || state = 2)}
+    ensures {lowerbound <= (lowerbound + upperbound) / 2 && (lowerbound + upperbound) / 2 <= upperbound}
 
     if state = 0 then
         emit upperbound to res;

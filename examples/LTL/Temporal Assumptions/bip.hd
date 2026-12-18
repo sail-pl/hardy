@@ -8,9 +8,10 @@ assumes G ((!{i}) -> X {i})
 
 guarantees X G {o = !prev o}
 
-guarantees X G {i = !prev i}
+// required
+//guarantees X G {i = !prev i}
 
 loop :
-    invariant { o = !i }
+    ensures { o = !i }
     emit !i to o;
 

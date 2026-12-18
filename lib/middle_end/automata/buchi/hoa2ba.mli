@@ -6,7 +6,7 @@ open MiddleParser.HoaSyntax
 module Make : (Atom : Atom.S with  type 'a t = 'a )  (_ : BoolA with type 'a t = Atom.atom) ->
     BuchiSig.S with 
     type init_val = hoa and  
-    type E.label = string bool_a and
+    type G.E.label = string bool_a and
     type vdata = (name: string * acceptant: bool * start:bool)
 
     

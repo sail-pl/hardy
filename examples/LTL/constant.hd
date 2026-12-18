@@ -14,7 +14,7 @@ setup :
     init := true;
 
 loop :
-    invariant {!init}
+    ensures {!init}
     if init then
         x := i;
         init := false;

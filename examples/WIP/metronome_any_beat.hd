@@ -19,8 +19,8 @@ setup :
 
 
 loop:
-    invariant {curr_beat = beat}
-    invariant {beat > 0}
+    ensures {curr_beat = beat}
+    ensures {beat > 0}
     
     if curr_beat = 3 then
         curr_beat := 1;

@@ -20,7 +20,7 @@ module M
   (Tool : AutSig.ToolSig with type input = string TempSpec.t) (* *)
   (B: BuchiSig.S 
             with type init_val = Tool.output
-            and type E.label = string bool_a
+            and type G.E.label = string bool_a
             and type vdata = (name: string * acceptant: bool * start:bool)
   )
   (BProd : BuchiSig.S with type init_val = B.t * B.t
@@ -93,9 +93,9 @@ struct
     (* transform each LTL formula to a buchi automaton  *)
     { requires = call_tool i.requires; ensures = call_tool i.ensures}
 
-  let automaton_to_dot (type t) (module G : BuchiSig.S with type t = t) cli
-      ((name, auto) : string * G.t) =
-    let module D = BuchiSig.Dot (G) in
+  let automaton_to_dot (type t v) (module B : BuchiSig.S with type G.t = t and type G.V.t = v) cli
+      ((name, auto) : string * B.t) =
+    let module D = BuchiSig.Dot (B) in
     (* output a dot file of the automaton *)
     Out_channel.with_open_text (output_file cli name ".dot") (fun o ->
         D.output_graph o auto)

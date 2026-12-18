@@ -1,7 +1,7 @@
 type edge_type = Blocking | Universal | Unknown
 
 
-module VertexFind (G : Graph.Sig.I) = struct
+(* module VertexFind (G : Graph.Sig.I) = struct
   (* no vertex find function ??
     -> from the manual: 
     "you should better keep the vertices as long as you create them."
@@ -13,13 +13,15 @@ module VertexFind (G : Graph.Sig.I) = struct
       G.iter_vertex (fun v -> if G.V.label v = i then raise (Found v)) g;
       None
     with Found v -> Some v
-end
+end *)
 
 
 
 module type S = sig
-  include Graph.Sig.G
+    module G : Graph.Sig.G
+    open G
 
+    type nonrec t = t * V.t
 
   module Transition : Graph.Sig.ORDERED_TYPE_DFT with type t := E.label
 
@@ -41,16 +43,16 @@ end
 
 module Utils =
 functor
-  (G : S)
+  (B : S)
   ->
   struct
+    open HardyMisc.Utils
+    open B
 
-  open HardyMisc.Utils
-
-    let get_all_init_states g =
+    (* let get_all_init_states g =
       G.fold_vertex
         (fun v acc -> if G.is_start_node v then v :: acc else acc)
-        g []
+        g [] *)
   
 
     (*
@@ -59,14 +61,14 @@ functor
       - there exists a successor that is non-acceptant ->
          recurse until we loop back to the current node via a path of non-accepting-paths
     *)
-    let get_nonacc_states g = 
+    let get_nonacc_states (g,_) = 
       let rec aux first = function
       | [] ->  
-        check (G.succ g first |> List.filter (G.is_acceptant >> not)) first []
+        check (G.succ g first |> List.filter (is_acceptant >> not)) first []
       | h::t as path -> 
         if List.mem h t then path
         else
-          check (G.succ g h |> List.filter (G.is_acceptant >> not)) first path
+          check (G.succ g h |> List.filter (is_acceptant >> not)) first path
           
       and check succs first path =          
         List.fold_left (fun acc s -> 
@@ -89,12 +91,13 @@ functor
 
 module Dot =
 functor
-  (G : S)
+  (B : S)
   ->
   struct
-    include Graph.Graphviz.Dot (struct
-      include G
-
+    module G = Graph.Graphviz.Dot (struct
+    include B.G
+    open B
+      
       let default_vertex_attributes _ =
         [ `Shape `Circle; `Fixedsize true; `Height 0.8; `Fontsize 10 ]
 
@@ -123,4 +126,9 @@ functor
             List.cons (`Fontcolor 0)
         else x)
     end)
-  end
+    
+
+    let fprint_graph fmt (g,_) = G.fprint_graph fmt g
+
+    let output_graph x (g,_) = G.output_graph x g
+end

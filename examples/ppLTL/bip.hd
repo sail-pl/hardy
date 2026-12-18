@@ -15,5 +15,5 @@ guarantees X G ({{!o}} -> {Y {o} })
    
    
 loop :
-    invariant { o = !i}
+    ensures { o = !i}
     emit !i to o;

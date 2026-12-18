@@ -14,27 +14,25 @@
 
 // begin specification ------
 
-let prog_requires == ASSUMES ; ~ =  temporal_spec ;  <>
+let global_pre == ASSUMES ; ~ =  temporal_spec ;  <>
+let global_post == GUARANTEES ; ~ =  temporal_spec ;<>
 
-let prog_ensures == GUARANTEES ; ~ =  temporal_spec ;<>
-
-let setup_ensures == ENSURES ;  ~ = inst_spec ;  <>
+let local_post == ENSURES ;  ~ = inst_spec ;  <>
 
 let invariant == preceded(INVARIANT, inst_spec) 
-
 let variant == ~ = preceded(VARIANT, braced(pgrm_expr)); <mk_variant>
 
 // end specification ---------
 
 let program :=
     prog_decls = declaration ; 
-    requires = prog_requires* ; 
-    ensures = prog_ensures* ; 
+    requires = global_pre* ; 
+    ensures = global_post* ; 
     prog_setup = midrule(
-            SETUP ; ":" ; setup_ensures= setup_ensures* ; setup_body= loption(seq_stmt) ; 
+            SETUP ; ":" ; setup_ensures= local_post* ; setup_body= loption(seq_stmt) ; 
             {{setup_ensures;setup_body}}
     )? ;
-    LOOP ; ":" ; main_loop_inv = invariant* ; main_body = loption(seq_stmt) ; EOF ;
+    LOOP ; ":" ; main_loop_inv = local_post* ; main_body = loption(seq_stmt) ; EOF ;
     {
         
         {

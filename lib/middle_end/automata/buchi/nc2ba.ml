@@ -6,10 +6,10 @@ module Make
   (Atom : Atom.S with 
     type 'a t = 'a 
    ) 
-   (Label : BoolA with type 'a t = Atom.atom) :
+   (Label : BoolA with type 'a t = Atom.atom) (*:
   
    BuchiSig.S with 
-    type init_val = neverclaim
+    type init_val = neverclaim *)
     (* and type 'a FAtom.t = 'a  *)
     (* and type FAtom.atom = (Shared.base_ty, Shared.ty) fol_t Ppltl.pltl *)
     (* and type _ FAtom.data = Instant.min_nb_instants *)
@@ -34,7 +34,10 @@ struct
     let default : t =  BA_True
   end
 
-  include Graph.Imperative.Digraph.ConcreteLabeled (State) (Transition)
+  module G = Graph.Imperative.Digraph.ConcreteLabeled (State) (Transition)
+  open G
+
+  type nonrec t = t * V.t
 
   type init_val = neverclaim
   type vdata = unit
@@ -44,17 +47,18 @@ struct
 
   let create (claim : neverclaim) : t =
     let g = create ~size:(List.length claim.pml_states) () in
-    List.iter
-      (fun tr ->
-        let e =
-          E.create
-            (V.create tr.pml_src.pml_state)
-            (tr.pml_form)
-            (V.create tr.pml_dst.pml_state)
-        in
-        add_edge_e g e)
-      claim.pml_transitions;
-    g
+     let start_nodes = List.fold_left
+      (fun start_nodes tr ->
+        let src = V.create tr.pml_src.pml_state  
+        and dst = V.create tr.pml_dst.pml_state in
+        add_edge_e g (E.create src tr.pml_form dst);
+        (fun x -> if is_start_node src then src::x else x
+        |> fun x -> if is_start_node dst then dst::x else x)
+        start_nodes
+      )
+      [] claim.pml_transitions  in
+    assert (List.length start_nodes = 1);
+    (g,List.hd start_nodes)
 
   let pp_vertex fmt v =
     (match String.split_on_char '_' v with

@@ -28,9 +28,9 @@ setup:
   good := true;
 
 loop:
-  invariant {good = ok}
-  invariant {(ok && !reset) -> i <= bound} 
-  //invariant {reset -> good}
+  ensures {good = ok}
+  ensures {(ok && !reset) -> i <= bound} 
+  //ensures {reset -> good}
   if i > bound then
     good := false;
   end
