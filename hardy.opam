@@ -9,7 +9,7 @@ homepage: "https://github.com/sail-pl/hardy"
 bug-reports: "https://github.com/sail-pl/hardy/issues"
 depends: [
   "ocaml" {>= "5.4.0"}
-  "why3"
+  "why3" {>= "1.9.0"}
   "alt-ergo"
   "rocq-prover" {>= "9.2"}
   "dune" {>= "3.22"}

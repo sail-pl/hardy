@@ -20,7 +20,7 @@
   (synopsis "hardy is a proof of concept synchronous reactive program verification framework enabling deductive verification of temporal properties")
   (depends 
   (ocaml (>= 5.4.0))
-  why3
+  (why3 (>= 1.9.0))
   alt-ergo
   (rocq-prover (>= 9.2))
   dune
