@@ -43,7 +43,7 @@ setup:
   is_full := false;
 
 loop:
-  invariant {full = is_full}
+  ensures {full = is_full}
   if pop && !is_full then
     emit false to has_out;
     emit 0 to data_out;

@@ -54,9 +54,9 @@ setup:
 
 loop:
     // only possible values for curr_req
-    // it makes more sense to add it as an invariant here 
+    // it makes more sense to add it as an ensures here 
     // but as a temporal spec, it simplifies automaton a bit...
-    invariant {curr_req = 0 || curr_req =1 || curr_req = 2}
+    ensures {curr_req = 0 || curr_req =1 || curr_req = 2}
     if curr_req <> 0 then
         if curr_req = 1 then
             emit true to g1;

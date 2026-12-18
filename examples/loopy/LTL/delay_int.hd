@@ -9,6 +9,6 @@ setup :
     x := 0;
 
 loop :
-    invariant { x = i }
+    ensures { x = i }
     emit x to o ;
     x := i ;

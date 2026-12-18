@@ -23,7 +23,7 @@ setup:
 	max := 0;
 
 loop:
-	invariant {o = max}
+	ensures {o = max}
 	 if i > max then
 		 max := i;
 	end

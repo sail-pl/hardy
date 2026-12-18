@@ -37,9 +37,9 @@ setup:
   era := 0;
 
 loop:
-  invariant { bad = alarm }
-  invariant { reset -> !alarm }
-  invariant { (ok && !reset && active) -> i <= bound }
+  ensures { bad = alarm }
+  ensures { reset -> !alarm }
+  ensures { (ok && !reset && active) -> i <= bound }
   if reset then
     bad := false;
     era := era + 1;

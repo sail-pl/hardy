@@ -10,7 +10,7 @@ setup :
     prev_i := false;
 
 loop :
-    invariant {i = prev_i}
+    ensures {i = prev_i}
     emit (i && !prev_i) to o;
     prev_i := i;
 

@@ -12,7 +12,7 @@ guarantees X G {mem1 = prev i}
 
 
 loop :
-    invariant {mem2 = i}
+    ensures {mem2 = i}
     emit mem1 to o;
     mem1 := mem2;
     mem2 := i;

@@ -26,10 +26,10 @@ setup:
   problem := false;
 
 loop:
-  invariant { problem = alarm }
-  invariant { reset -> ok && !alarm }
-  invariant { !(alarm && reset) }
-  invariant { (ok && !reset && active) -> i <= bound }
+  ensures { problem = alarm }
+  ensures { reset -> ok && !alarm }
+  ensures { !(alarm && reset) }
+  ensures { (ok && !reset && active) -> i <= bound }
   if reset then
     problem := false;
   else

@@ -20,7 +20,7 @@ module Make
   ) : 
   BuchiSig.S  
     with type init_val = hoa  
-    and type E.label = string bool_a
+    and type G.E.label = string bool_a
     and type vdata = (name: string * acceptant: bool * start:bool)
     (* and type TAtom.t = TAtom.t *)
     (* and type 'a FAtom.t = 'a  *)
@@ -49,7 +49,10 @@ struct
       let default : t = BA_True
   end
 
-  include Graph.Imperative.Digraph.ConcreteLabeled (State) (Transition)
+  module G = Graph.Imperative.Digraph.ConcreteLabeled (State) (Transition)
+  open G
+
+  type nonrec t = t * V.t
 
   type init_val = hoa
   type vdata = (name: string * acceptant: bool * start:bool)
@@ -81,12 +84,7 @@ struct
       | _ -> failwith "unsupported acceptance condition"
 
     in
-    let starting_node = match get_start hoa with 
-      | [x] -> x 
-      | [] -> failwith "no starting node" 
-      | _ -> failwith "more than one starting node"
-  
-    in
+    let starting_states = get_start hoa in
 
     let true_atom = Atom.register_atom Label.tt |> snd (*|> TAtom.create *) in
     let false_atom = Atom.register_atom Label.ff  |> snd (*|> TAtom.create*) in
@@ -101,42 +99,50 @@ struct
           true_atom 
     in
     let g = create ?size:(get_num_states hoa) () in
-    List.iter
-      (fun (state,edges) ->
-        List.iter (fun edge ->
-          let start,acceptant = state.state_number = starting_node, state.state_acc_sets <> [] in 
+    let start_nodes = 
+      List.fold_left 
+        (fun start_nodes (state,edges) ->
           let src = 
-            let name = string_of_int state.state_number in
-            V.create  (string_of_int state.state_number, (~name,~acceptant,~start)) 
-          and label = edge.edge_label |> Option.get |> map_formula (function 
-                      | BoolLabel true -> true_atom
-                      | BoolLabel false -> false_atom
-                      | IntLabel i ->  get_edge_label i
-                      | NameLabel _ -> failwith "got labeled name"
-                    ) 
-          and dst = 
-            let state = 
-              (* fixme: once a vertex is added, it cannot be updated (-> use the vdata properly with the lib).
-                workaround: lookup the next vertex to get its data right away
-              *)
-              List.find (fun ({state_number;_},_) -> state_number = List.hd edge.edge_dst) hoa.body |> fst in 
-            let name,start,acceptant = 
-              string_of_int state.state_number,
-              state.state_number = starting_node, 
-              state.state_acc_sets <> [] in 
-            V.create (string_of_int state.state_number, (~name,~acceptant,~start)) in
-          
-          let e =
-            E.create
-              src
-              label
-              dst
+              let (start,acceptant) = (List.mem state.state_number starting_states, state.state_acc_sets <> []) in 
+              let name = string_of_int state.state_number in
+              V.create  (string_of_int state.state_number, (~name,~acceptant,~start)) 
           in
-          add_edge_e g e;
-        ) edges;
-        )
-      hoa.body;
-    g
+          List.iter (fun edge ->
+            let label = edge.edge_label |> Option.get |> map_formula (function 
+                        | BoolLabel true -> true_atom
+                        | BoolLabel false -> false_atom
+                        | IntLabel i ->  get_edge_label i
+                        | NameLabel _ -> failwith "got labeled name"
+                      ) 
+            and dst = 
+              let state = 
+                (* fixme: once a vertex is added, it cannot be updated (-> use the vdata properly with the lib).
+                  workaround: lookup the next vertex to get its data right away
+                *)
+                List.find (fun ({state_number;_},_) -> state_number = List.hd edge.edge_dst) hoa.body |> fst in 
+              let name,start,acceptant = 
+                string_of_int state.state_number,
+                List.mem state.state_number starting_states, 
+                state.state_acc_sets <> [] in 
+              V.create (string_of_int state.state_number, (~name,~acceptant,~start)) in
+            
+            let e =
+              E.create
+                src
+                label
+                dst
+            in
+            add_edge_e g e;
+          ) edges;
+          
+          if (match snd src with (~name,~acceptant,~start) -> start) then src:: start_nodes else start_nodes
+        ) 
+        []
+        hoa.body
+      in
+    assert (List.length start_nodes = 1);
+    (g,List.hd start_nodes)
+
   let pp_vertex fmt (s,_ : vertex) = Format.pp_print_string fmt s
 
   let id_of_vertex = Format.asprintf "%a" pp_vertex
@@ -166,7 +172,7 @@ struct
 
 
   let pp_edge fmt (f : E.label) = 
-    let pp_atom = (if formula_depth f > 4 then pp_atom_short else pp_atom_full) in
+    let pp_atom = (if formula_depth f > 10 then pp_atom_short else pp_atom_full) in
     Format.(fprintf fmt "%a" (pp_boola pp_atom) f)
   let get_vdata = snd
 

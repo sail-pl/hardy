@@ -21,9 +21,9 @@ setup :
     current := false;
 
 loop :
-    //invariant {level = current}
-    //invariant {reset -> !current}
-    //invariant {set -> current}
+    //ensures {level = current}
+    //ensures {reset -> !current}
+    //ensures {set -> current}
 
     if set then 
         current := true;

@@ -29,7 +29,7 @@ module M
         (* requires explicit passing because BProd is effectful *)
         BProd: Automata.Buchi.BuchiSig.S
         with 
-        type E.label = string bool_a Automata.Buchi.BaProduct.arc_data and 
+        type G.E.label = string bool_a Automata.Buchi.BaProduct.arc_data and 
         type vdata = Automata.Buchi.BaProduct.vertex_data
         ) 
         (Cli :  Cli.CliSig)
@@ -75,11 +75,9 @@ module M
   type out_t = ((formula cnf, T.cnf_data Types.cnf_data) hoare_triple, T.triple_data Types.triple_data) labeled conjunction
 
 
-  (** [previous_instant_spec (in_e,v) init_post] produces the set of state formulas that must hold for a set of (incoming) edges [in_e] to the vertex [v],
-      optionally appending an additional formula [init_post] if the node is initial
+  (** [previous_instant_spec (in_e,v)] produces the set of state formulas that must hold for a set of (incoming) edges [in_e] to the vertex [v],
   *)
-  let previous_instant_spec (in_e,v: BProd.edge disjunction * BProd.vertex) (init_post : T.base_spec_t option) : formula cnf =
-    let vdata = (BProd.get_vdata v).v_min_nb_instants in
+  let previous_instant_spec (in_e,v: BProd.G.edge disjunction * BProd.G.vertex) : formula cnf =
     let replace_i (v, (inst,(cty,bty))) =
         match inst,cty with
         (* no past *)
@@ -103,11 +101,11 @@ module M
     (* get the possible states to be in from the previous transition second component *)
     map_disjuncts
       (fun e ->
-        let l = BProd.E.label e in
+        let l = BProd.G.E.label e in
         (* 'ensures' here will become requires, so the instant quantification is over history length + 1: 
             annotate the formula to get the correct history quantification when converting back to fol *)
         let nb_instant =
-          add_nb_instant 1 BProd.(get_vdata (E.src e)).v_min_nb_instants
+          add_nb_instant 1 BProd.(get_vdata (G.E.src e)).v_min_nb_instants
         in
         mk_labeled ~label:Types.{transition_data=nb_instant} l.arc_f.post)
       in_e
@@ -121,16 +119,11 @@ module M
 
     |> fun (disj : (string bool_a, T.transition_data Types.transition_data) labeled disjunction) ->
 
-    let in_e_min = List.fold_left Types.(fun acc x -> Int.min acc x.label.transition_data.nb_instant) Int.max_int disj.disjuncts in    
     assert (
-      (* v the initial node and has no incoming transitions, so min instant is exactly 0 *)
-      (BProd.is_start_node v && vdata.nb_instant = 0 && in_e_min = Int.max_int && vdata.is_max)  
-      || 
-      (* v the initial node and has some incoming transitions, so min instant is >= 0 *)
-      (BProd.is_start_node v && vdata.nb_instant = 0 && in_e_min < Int.max_int && (not vdata.is_max))  
-      ||
       (* apart from the initial node, the minimum number of instants is the maximum of all the minimum of the incoming transitions  *)
-      in_e_min = vdata.nb_instant
+      let vdata = (BProd.get_vdata v).v_min_nb_instants in
+      let in_e_min = List.fold_left Types.(fun acc x -> Int.min acc x.label.transition_data.nb_instant) Int.max_int disj.disjuncts in 
+      BProd.is_start_node v || in_e_min = vdata.nb_instant
     );
 
     map_disjuncts (fun d ->  
@@ -141,20 +134,6 @@ module M
         |> fol_of_bool_a Fun.id (* flatten boolean algebra into fol *)
         |> mk_labeled ~label:Types.{formula_data=d.label.transition_data} (* enrich the formula with transition data *)
     ) disj
-      
-    |> fun (disj : formula disjunction) ->
-
-    (* if the current node is initial, add the setup postcondition to the disjunction *)
-    Option.fold init_post
-      ~none:disj 
-      ~some:(fun (spec : T.base_spec_t) -> 
-        let spec : formula = 
-            let pred = spec (* map_fol_pred_ty Fun.id (map_expr Fun.id Fun.id) spec *)
-            and label = Types.{formula_data={ nb_instant = 0; is_max = true }} (* we are at the first instant if we executed the setup just before *)
-            in mk_labeled ~label pred      
-        in add_disjunct spec disj
-      ) 
-      
     |> fun (disj : formula disjunction) -> 
     mk_conj [disj]
 
@@ -177,19 +156,34 @@ module M
       else Fun.id
 
 
-  (** [generate_node_spec inputs in_e out_e init_post] builds the list of hoare pairs
+
+    (* create a map binding the exit-arc assumption formula to all its guarantee ones *)
+    module M = Map.Make (struct
+      type t = (string bool_a, T.transition_data Types.transition_data) labeled
+
+      let compare (e1 : t) (e2 : t) =
+        (* let open Format in  *)
+        Stdlib.compare e1 e2
+    end) 
+
+  let make_formula vdata f = map_formula (fun a ->
+    let atom = AtomStore.(map snd (get_atom a)) (* recover atoms *) in
+    (at_current_instant_replace_post vdata) atom.value  (* adjust temporal quantification *)
+    ) f.value 
+    |> fol_of_bool_a Fun.id (* flatten boolean algebra into fol *)
+    |> mk_labeled ~label:Types.{formula_data=f.label.transition_data} (* enrich the formula with transition data *)
+
+
+  (** [generate_node_spec inputs in_e out_e] builds the list of hoare pairs
       for a node of the product graph
       - [inputs : (string * ty) list] inputs of the program
       - [in_e : PG.edge list] entry arcs
       - [out_e : PG.edge list] exit arcs
-      - [init_post] the initial formula if the node is a start node
 
-      For each input formula occuring in exit arcs, computes \{(g_1 \/ ... \/ g_n)
-      /\ <init_post> /\ f\} \{ g_1' \/ ... \/ g_m'\} where (., g_i') are in in_e
-      and (f,g_i) are in out_e and init is there if defined. *)
+      For each input formula occuring in exit arcs, generates \{(g_1 \/ ... \/ g_n)
+      /\ f\} \{ g_1' \/ ... \/ g_m'\} where (_, g_i') are in in_e and (f,g_i) are in out_e *)
   let generate_node_spec
-      ((in_e, v, out_e) : BProd.edge disjunction * BProd.vertex * BProd.edge disjunction)
-      (init_post : T.base_spec_t option) :
+      ((in_e, v, out_e) : BProd.G.edge disjunction * BProd.G.vertex * BProd.G.edge disjunction) :
       (formula cnf, T.cnf_data Types.cnf_data) hoare_triple conjunction =
     
     (* a state always has a successor *)
@@ -200,17 +194,8 @@ module M
 
     let vdata = BProd.get_vdata v in
 
-    (* create a map binding the exit-arc rely formula to all its guarantee ones *)
-    let module M = Map.Make (struct
-      type t = (string bool_a, T.transition_data Types.transition_data) labeled
-
-      let compare (e1 : t) (e2 : t) =
-        (* let open Format in  *)
-        Stdlib.compare e1 e2
-    end) in
-
     (* adapt previous ensures to the current instant *)
-    let previous_ens : formula cnf = previous_instant_spec (in_e,v) init_post 
+    let previous_ens : formula cnf = previous_instant_spec (in_e,v) 
     in  
 
     let m : (string bool_a, T.transition_data Types.transition_data) labeled disjunction M.t =
@@ -219,7 +204,7 @@ module M
       let add_v_info = mk_labeled ~label:Types.{transition_data=vdata.v_min_nb_instants} in
       List.fold_left
         (fun m e ->
-          let l = BProd.E.label e in
+          let l = BProd.G.E.label e in
           let key = add_v_info l.arc_f.pre
           and data = add_v_info l.arc_f.post in 
           M.update key Option.(fold ~none:(disj_singleton data |> some) ~some:(add_disjunct data >> some)) m
@@ -237,14 +222,7 @@ module M
               every input and output variables refer to the beginning and the end of the previous instant, respectively.    
           *)
           let previous_req : formula cnf = previous_ens
-          and current_req : formula cnf = 
-              map_formula (fun a ->
-                let atom = AtomStore.(map snd (get_atom a)) (* recover atoms *) in
-                (  at_current_instant_replace_post vdata) atom.value  (* adjust temporal quantification *)
-              ) req.value 
-              |> fol_of_bool_a Fun.id (* flatten boolean algebra into fol *)
-              |> mk_labeled ~label:Types.{formula_data=req.label.transition_data} (* enrich the formula with transition data *)
-              |> disj_singleton |> conj_singleton
+          and current_req : formula cnf = make_formula vdata req  |> disj_singleton |> conj_singleton
           in
           let reqs = previous_req.conjuncts@current_req.conjuncts in 
           (* List.filter (function
@@ -265,14 +243,7 @@ module M
               (* attempt to prove false *)
               mk_labeled ~label:Types.{formula_data=min_nb_instant_dft} false_fol |> disj_singleton |> conj_singleton 
           else
-            map_disjuncts (fun ens ->      
-              map_formula (fun a ->
-              let atom = AtomStore.(map snd (get_atom a)) (* recover atoms *) in
-                (at_current_instant_replace_post vdata) atom.value  (* adjust temporal quantification *)
-              ) ens.value 
-              |> fol_of_bool_a Fun.id (* flatten boolean algebra into fol *)
-              |> mk_labeled ~label:Types.{formula_data=ens.label.transition_data} (* enrich the formula with transition data *)
-            ) ens |> conj_singleton
+            map_disjuncts (make_formula vdata) ens |> conj_singleton
         in
         (* if List.for_all (fun d -> List.is_empty d.disjuncts) ensures.conjuncts then
           (* discard when postcondition is true *) s
@@ -281,45 +252,48 @@ module M
     in
     M.fold mk_spec m conj_empty
 
-  let generate_triples (p : in_t) (a : BProd.t) : out_t =
-
-    let aux (v: BProd.vertex) : out_t  =
-      (* provide init post-condition for first node 
-        we still return [true] in case there is no setup postcondition to ensure the first instant case
-        is covered
-      *)
-      let extra_req : T.base_spec_t option =
-        if BProd.is_start_node v then
-          Option.(
-            fold p.prog.prog_setup 
-            ~none:(Some true_fol) 
-            ~some:(fun (setup : _ Loopy.Syntax.setup)->
-                fold_mjoin some
-                  (fun x y -> bind (map and_fol y) (fun f -> map f x))
-                  None setup.setup_ensures
-                  )
-                 
-          )
-        else None
-      in
-
-      let in_e = BProd.pred_e a v |> mk_disj in
-      let out_e = BProd.succ_e a v |> mk_disj in
-
-      let specs : (formula cnf, T.cnf_data Types.cnf_data) hoare_triple conjunction =
-        generate_node_spec (in_e, v, out_e) extra_req
-      in
-
-      (* if two or more transition share the same input, but with different outputs,
+  let generate_triples (p : in_t) ((a,start) : BProd.t) : out_t =
+    let triple_from_spec v specs first_instant : out_t =
+          (* if two or more transition share the same input, but with different outputs,
               we naively generate one spec per involved transition *)
       List.mapi
         (fun i s ->
           let open Format in
           let index = if i <> 0 then sprintf "_%i" i else "" in
-          let id = BProd.(id_of_vertex v) ^ index in
-          let label = Types.{triple_data = (~triple_id:id,~invariants:p.prog.prog_main.main_loop_inv, ~nb_instants:s.label.cnf_data)} in
+          let triple_id = (if first_instant then "start" else BProd.id_of_vertex v) ^ index in
+          let invariants = if first_instant then [] else p.prog.prog_main.main_loop_inv in (* only postcondition when at the first instant *)
+          let label = Types.{triple_data = (~triple_id,~invariants, ~nb_instants:s.label.cnf_data)} in
           mk_labeled ~label s)
         specs.conjuncts |> mk_conj
+      in
+
+    let first_instant_triple : out_t = 
+      generate_node_spec (disj_empty, start, BProd.G.succ_e a start |> mk_disj) 
+      |> map_conjuncts (fun conj -> 
+        (*  inject within the requires the initial conditions (conjunction of setup postconditions if they exist)*)
+        let pre : formula cnf = 
+          Option.fold p.prog.prog_setup ~none:(conj_singleton disj_empty) ~some:Loopy.Syntax.(fun setup ->
+             List.map (fun spec -> 
+              (* we are at the first instant if we executed the setup just before *)
+              let label = Types.{formula_data={ nb_instant = 0; is_max = true }} 
+              in mk_labeled ~label spec |> disj_singleton
+             ) setup.setup_ensures |> mk_conj
+          ) |> fun x -> mk_conj (x.conjuncts @ conj.value.pre.conjuncts)
+        and post : formula cnf = (* add invariant as postcondition only *)
+          add_conjunct (mk_disj (List.map (mk_labeled ~label:Types.{formula_data={ nb_instant = 0; is_max = true }}) 
+            p.prog.prog_main.main_loop_inv)) conj.value.post in
+        { value = {pre;post}; label = Types.{cnf_data={ nb_instant = 0; is_max = true }}}
+      )
+       |> fun spec -> triple_from_spec start spec true
+  
     in
-    BProd.fold_vertex (aux >> append_conjuncts) a conj_empty
+    BProd.G.fold_vertex (fun v acc ->
+      let in_e = BProd.G.pred_e a v |> mk_disj in
+      let out_e = BProd.G.succ_e a v |> mk_disj in
+      if BProd.is_start_node v && in_e.disjuncts = [] then 
+        (* nothing to generate, we cannot reach again start node, it has already been taken care of with first_instant_triple *) 
+        acc 
+      else
+        append_conjuncts (triple_from_spec v (generate_node_spec (in_e, v, out_e)) false) acc
+    ) a first_instant_triple
 end

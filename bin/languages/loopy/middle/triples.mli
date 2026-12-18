@@ -23,7 +23,7 @@ module M :
     (_ : Automata.Buchi.BuchiSig.S)
     (BProd : Automata.Buchi.BuchiSig.S
         with 
-        type E.label = string bool_a Automata.Buchi.BaProduct.arc_data and 
+        type G.E.label = string bool_a Automata.Buchi.BaProduct.arc_data and 
         type vdata = Automata.Buchi.BaProduct.vertex_data)
     (_ : HardyFrontEnd.Cli.CliSig) -> 
     Automata.GenSig.TriplesSig with

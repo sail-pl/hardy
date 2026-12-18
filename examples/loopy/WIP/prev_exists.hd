@@ -28,7 +28,7 @@ setup:
   last_nz := 0;
 
 loop:
-  invariant {o = last_nz}
+  ensures {o = last_nz}
   if i <> 0 then
     last_nz := i;
   end
